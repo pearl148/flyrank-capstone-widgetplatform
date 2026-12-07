@@ -2,8 +2,10 @@ import os
 import tempfile
 
 # Test configuration: set BEFORE the app is imported (dotenv never overrides existing variables).
+# By default the tests use a throwaway SQLite file. Set TEST_DATABASE_URL to run them
+# against another database (for example the Postgres from docker compose).
 _tmp = tempfile.mkdtemp()
-os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.db"
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_tmp}/test.db"
 os.environ["SECRET_KEY"] = "test-secret"
 os.environ["BASE_URL"] = "http://localhost:8000"
 os.environ["GEO_DEV_IP_OVERRIDE"] = ""
@@ -18,10 +20,21 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import SQLModel
 
+from sqlalchemy.engine import make_url
+
 from database import engine
 from main import app
 import ratelimit
 import services
+
+# Safety guard: these tests create and DROP every table. Never let them run against a
+# database other than the test one. If database.py ignores DATABASE_URL, stop right here.
+if make_url(os.environ["DATABASE_URL"]) != engine.url:
+    raise RuntimeError(
+        "Refusing to run: the app is not using the test database, so the tests would wipe "
+        "your real data. Make database.py read DATABASE_URL from the environment: "
+        "DATABASE_URL = os.getenv('DATABASE_URL', <your default>)."
+    )
 
 
 @pytest.fixture()
