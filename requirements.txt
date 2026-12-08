@@ -22,6 +22,8 @@ MarkupSafe==3.0.4
 packaging==26.4
 passlib==1.7.4
 pluggy==1.7.0
+psycopg==3.3.9
+psycopg-binary==3.3.9
 pyasn1==0.6.4
 pycparser==3.0
 pydantic==2.13.5

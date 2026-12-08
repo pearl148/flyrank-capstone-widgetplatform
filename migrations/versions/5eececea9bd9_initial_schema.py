@@ -101,3 +101,8 @@ def downgrade() -> None:
     op.drop_table('user')
     op.drop_table('tenant')
     # ### end Alembic commands ###
+    # PostgreSQL keeps enum types after their tables are dropped; remove them so the
+    # migration can be re-applied. SQLite has no enum types, so only run this on Postgres.
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("DROP TYPE IF EXISTS submissionstatus")
+        op.execute("DROP TYPE IF EXISTS widgettype")

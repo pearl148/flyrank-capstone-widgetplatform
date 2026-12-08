@@ -46,6 +46,7 @@ Widget
   button_text
   display_options   JSON   (colors, position, etc.)
   version           int    (bumped on script-affecting change)
+  public_id       secret  (public URLs must be unguessable)
   created_at
 ```
 

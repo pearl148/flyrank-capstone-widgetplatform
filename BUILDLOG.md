@@ -89,3 +89,10 @@ ran the code myself, and I can explain every file in this repo.
   production system would use Redis and a real job queue.
 - The 10 KB body limit trusts the `Content-Length` header.
 - The geo free tier is HTTP-only.
+
+- **Test suite wiped my dev database.** `database.py` hardcoded the SQLite path, so the
+  tests ran their create/drop cycle on my real `app.db`. Alembic then reported being at
+  the latest revision while the tables were gone, and downgrade failed with
+  `NoSuchTableError`. I fixed `database.py` to read `DATABASE_URL`, and added a guard in
+  `tests/conftest.py` that refuses to run unless the app is using the test database.
+  The AI wrote the tests and had claimed they could not touch my real database.
