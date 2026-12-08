@@ -1,0 +1,60 @@
+name: flyrank-capstone-widgetplatform
+description: "Embeddable widget and lead-capture platform (FastAPI, PostgreSQL)"
+
+run: "docker compose up --build"
+# Seeding also runs automatically at start-up and is safe to repeat.
+seed: "docker compose exec api python seed.py"
+# Optional. Uses a throwaway SQLite database.
+test: "python -m pytest -q"
+
+base_url: "http://localhost:8000"
+# The "customer site": a plain HTML page on a different origin from the API.
+second_origin: "http://localhost:5500"
+# Mock geo providers: POST /toggle/{a|b}/{up|down}
+mock_geo: "http://localhost:9001"
+
+demo:
+  email: "demo@example.com"
+  password: "demo-password-123"
+  widget_public_id: "demo-widget"
+  fields:
+    - "fullName"
+    - "email"
+
+endpoints:
+  - method: "GET"
+    path: "/health"
+  - method: "POST"
+    path: "/signup"
+  - method: "POST"
+    path: "/login"
+  - method: "POST"
+    path: "/widgets"
+    auth: "bearer"
+  - method: "GET"
+    path: "/widgets"
+    auth: "bearer"
+  - method: "GET"
+    path: "/widgets/{id}/embed"
+    auth: "bearer"
+  - method: "GET"
+    path: "/widgets/demo-widget/config"
+  - method: "GET"
+    path: "/widget.v4.js"
+  - method: "POST"
+    path: "/submissions"
+    note: "public, CORS-enabled; optional Idempotency-Key header"
+  - method: "GET"
+    path: "/dashboard/submissions"
+    auth: "bearer"
+  - method: "GET"
+    path: "/dashboard/stats"
+    auth: "bearer"
+
+probes:
+  1_valid_submission: "POST /submissions from http://localhost:5500, then GET /dashboard/submissions"
+  2_bad_payloads: "malformed JSON gives 422; a body over 10 KB gives 413 (JSON error, never 500)"
+  3_burst: "more than 10 POSTs inside 10 seconds give 429 with Retry-After; /health keeps answering"
+  4_geo_fallback: "POST http://localhost:9001/toggle/a/down then submit: provider B data; toggle b down too: stored without geo"
+  5_failing_email: "EMAIL_FORCE_FAIL=true docker compose up -d api, then submit: 201 and the row is stored"
+  6_honeypot: "send a non-empty website field: success-looking response with id 0, nothing stored"

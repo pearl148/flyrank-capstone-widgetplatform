@@ -1,0 +1,9 @@
+venv/
+.venv/
+.git/
+.env
+app.db
+*.db-journal
+__pycache__/
+*.pyc
+.pytest_cache/

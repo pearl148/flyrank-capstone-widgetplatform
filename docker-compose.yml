@@ -1,0 +1,73 @@
+# One command: docker compose up --build
+#   API ............ http://localhost:8000   (interactive docs at /docs)
+#   Customer site .. http://localhost:5500   (the widget on a DIFFERENT origin)
+#   Mock geo ....... http://localhost:9001   (toggle providers up/down for the fallback proof)
+name: widgetplatform
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      # Local development credentials. The database port is not published to the host.
+      POSTGRES_USER: widgets
+      POSTGRES_PASSWORD: widgets
+      POSTGRES_DB: widgets
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U widgets -d widgets"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mock-geo:
+    build: .
+    command: python -m uvicorn tools.mock_geo:app --host 0.0.0.0 --port 9001
+    ports:
+      - "9001:9001"
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      mock-geo:
+        condition: service_started
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://widgets:widgets@db:5432/widgets
+      BASE_URL: http://localhost:8000
+      # Empty means "generate one at start-up" (see docker-entrypoint.sh)
+      SECRET_KEY: ${SECRET_KEY:-}
+      SEED_EMAIL: ${SEED_EMAIL:-demo@example.com}
+      SEED_PASSWORD: ${SEED_PASSWORD:-demo-password-123}
+      # Geo providers are mocked so the fallback chain is deterministic.
+      # To use the real free APIs, set GEO_A_URL=http://ip-api.com/json and
+      # GEO_B_URL=https://ipapi.co, and set GEO_DEV_IP_OVERRIDE to empty.
+      GEO_A_URL: http://mock-geo:9001/a/json
+      GEO_B_URL: http://mock-geo:9001/b
+      GEO_TIMEOUT_SECONDS: "2"
+      # Requests reach the container from a private Docker address, which has no
+      # location, so pretend visitors come from a public address.
+      GEO_DEV_IP_OVERRIDE: ${GEO_DEV_IP_OVERRIDE:-8.8.8.8}
+      # Short window so the service visibly recovers a few seconds after a burst.
+      RATE_LIMIT_IP_MAX: ${RATE_LIMIT_IP_MAX:-10}
+      RATE_LIMIT_WIDGET_MAX: ${RATE_LIMIT_WIDGET_MAX:-100}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-10}
+      # EMAIL_FORCE_FAIL=true docker compose up -d api   proves a failing email never blocks a submission
+      EMAIL_FORCE_FAIL: ${EMAIL_FORCE_FAIL:-false}
+      EMAIL_MAX_ATTEMPTS: ${EMAIL_MAX_ATTEMPTS:-3}
+      EMAIL_BACKOFF_SECONDS: ${EMAIL_BACKOFF_SECONDS:-1}
+
+  testsite:
+    image: python:3.13-slim
+    working_dir: /site
+    volumes:
+      - ./testsite:/site:ro
+    command: python -m http.server 5500
+    ports:
+      - "5500:5500"
+
+volumes:
+  pgdata:
